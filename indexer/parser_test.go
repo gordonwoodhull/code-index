@@ -4,6 +4,7 @@ package indexer
 import (
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -368,5 +369,173 @@ func TestRParser(t *testing.T) {
 	wm := findFunc(fileInfo.Functions, "weighted_mean")
 	if wm != nil && wm.Doc == "" {
 		t.Error("weighted_mean should have a doc comment from roxygen")
+	}
+}
+
+// --- Lua Parser ---
+
+func TestLuaParser(t *testing.T) {
+	srcRoot := filepath.Join(testdataDir(), "lua")
+	parser := NewLuaParser(srcRoot, nil)
+	result := NewParseResult()
+	if err := parser.Parse(result); err != nil {
+		t.Fatalf("Parse() error: %v", err)
+	}
+
+	// empty.lua should not appear.
+	for _, f := range result.Files {
+		if filepath.Base(f.Path) == "empty.lua" {
+			t.Error("empty.lua should not appear in results (no functions)")
+		}
+	}
+
+	// --- event_emitter.lua ---
+
+	var emitterInfo *FileInfo
+	for _, f := range result.Files {
+		if filepath.Base(f.Path) == "event_emitter.lua" {
+			emitterInfo = f
+			break
+		}
+	}
+	if emitterInfo == nil {
+		t.Fatal("event_emitter.lua not found in parsed files")
+	}
+
+	// Module method: function M:new(name)
+	newFn := findFunc(emitterInfo.Functions, "new")
+	if newFn == nil {
+		t.Error("function new not found")
+	} else {
+		if newFn.Receiver != "M" {
+			t.Errorf("new.Receiver = %q, want %q", newFn.Receiver, "M")
+		}
+		if newFn.Line == 0 {
+			t.Error("new: Line = 0, want non-zero")
+		}
+		if newFn.Signature == "" {
+			t.Error("new: Signature is empty")
+		}
+		if !newFn.Exported {
+			t.Error("new should be exported")
+		}
+		// Multi-line doc comment should be captured.
+		if newFn.Doc == "" {
+			t.Error("new should have a doc comment")
+		}
+		if !strings.Contains(newFn.Doc, "Create a new EventEmitter") {
+			t.Errorf("new.Doc = %q, want to contain 'Create a new EventEmitter'", newFn.Doc)
+		}
+	}
+
+	// Module method: function M:on(event, callback)
+	onFn := findFunc(emitterInfo.Functions, "on")
+	if onFn == nil {
+		t.Error("function on not found")
+	} else {
+		if onFn.Receiver != "M" {
+			t.Errorf("on.Receiver = %q, want %q", onFn.Receiver, "M")
+		}
+	}
+
+	// Module function: function M.emit(self, event, ...)
+	emitFn := findFunc(emitterInfo.Functions, "emit")
+	if emitFn == nil {
+		t.Error("function emit not found")
+	} else {
+		if emitFn.Receiver != "M" {
+			t.Errorf("emit.Receiver = %q, want %q", emitFn.Receiver, "M")
+		}
+	}
+
+	// Local function: local function clear_listeners(emitter, event)
+	clearFn := findFunc(emitterInfo.Functions, "clear_listeners")
+	if clearFn == nil {
+		t.Error("function clear_listeners not found")
+	} else {
+		if clearFn.Exported {
+			t.Error("clear_listeners should not be exported")
+		}
+		if clearFn.Doc == "" {
+			t.Error("clear_listeners should have a doc comment")
+		}
+	}
+
+	// Variable declaration: M.once = function(self, event, callback)
+	onceFn := findFunc(emitterInfo.Functions, "once")
+	if onceFn == nil {
+		t.Error("function once not found")
+	} else {
+		if onceFn.Receiver != "M" {
+			t.Errorf("once.Receiver = %q, want %q", onceFn.Receiver, "M")
+		}
+	}
+
+	// Top-level function: function log_event(event, data)
+	logFn := findFunc(emitterInfo.Functions, "log_event")
+	if logFn == nil {
+		t.Error("function log_event not found")
+	} else {
+		if !logFn.Exported {
+			t.Error("log_event should be exported")
+		}
+	}
+
+	// --- filter.lua ---
+
+	var filterInfo *FileInfo
+	for _, f := range result.Files {
+		if filepath.Base(f.Path) == "filter.lua" {
+			filterInfo = f
+			break
+		}
+	}
+	if filterInfo == nil {
+		t.Fatal("filter.lua not found in parsed files")
+	}
+
+	// Local function: local function is_hidden(el)
+	isHiddenFn := findFunc(filterInfo.Functions, "is_hidden")
+	if isHiddenFn == nil {
+		t.Error("function is_hidden not found")
+	} else {
+		if isHiddenFn.Exported {
+			t.Error("is_hidden should not be exported")
+		}
+	}
+
+	// Table field function: CodeBlock (first field, comment outside fieldlist)
+	codeBlockFn := findFunc(filterInfo.Functions, "CodeBlock")
+	if codeBlockFn == nil {
+		t.Error("function CodeBlock not found")
+	} else {
+		if !codeBlockFn.Exported {
+			t.Error("CodeBlock should be exported")
+		}
+		if codeBlockFn.Receiver != "" {
+			t.Errorf("CodeBlock.Receiver = %q, want empty", codeBlockFn.Receiver)
+		}
+		if codeBlockFn.Doc == "" {
+			t.Error("CodeBlock should have a doc comment")
+		}
+	}
+
+	// Table field function: Div (non-first field, comment inside fieldlist)
+	divFn := findFunc(filterInfo.Functions, "Div")
+	if divFn == nil {
+		t.Error("function Div not found")
+	} else {
+		if !divFn.Exported {
+			t.Error("Div should be exported")
+		}
+		if divFn.Doc == "" {
+			t.Error("Div should have a doc comment")
+		}
+	}
+
+	// Non-function table field "traverse" should NOT be extracted.
+	traverseFn := findFunc(filterInfo.Functions, "traverse")
+	if traverseFn != nil {
+		t.Error("traverse should not be extracted (not a function)")
 	}
 }

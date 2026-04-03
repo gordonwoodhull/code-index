@@ -93,6 +93,7 @@ Each source object defines a directory to index:
 | `c` | `.c`, `.h`, `.cpp`, `.cc`, `.hpp` | tree-sitter — functions, structs, classes, enums, typedefs, Doxygen |
 | `cpp` | `.c`, `.h`, `.cpp`, `.cc`, `.hpp` | tree-sitter (same as c) |
 | `r` | `.R`, `.r` | Native Rscript with regex fallback — functions, roxygen, S4/R6 classes |
+| `lua` | `.lua` | tree-sitter — functions, module methods, doc comments |
 | `markdown` | `.md`, `.qmd` | Regex — headings as sections, YAML front matter |
 
 #### Vendor-aware Go indexing

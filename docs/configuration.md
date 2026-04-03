@@ -77,7 +77,7 @@ Each source object defines a directory to index:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `path` | string | yes | Directory path relative to the repo root |
-| `language` | string | yes | One of: `go`, `typescript`, `javascript`, `python`, `r`, `c`, `cpp`, `markdown` |
+| `language` | string | yes | One of: `go`, `typescript`, `javascript`, `python`, `rust`, `r`, `c`, `cpp`, `markdown` |
 | `exclude` | string[] | no | Glob patterns for files/directories to skip |
 | `import_prefix` | string | no | Go module import prefix (auto-detected from go.mod if empty) |
 | `vendor_include` | string[] | no | Go vendor module paths to include (Go only) |
@@ -92,6 +92,7 @@ Each source object defines a directory to index:
 | `python` | `.py` | tree-sitter — functions, classes, decorators, docstrings |
 | `c` | `.c`, `.h`, `.cpp`, `.cc`, `.hpp` | tree-sitter — functions, structs, classes, enums, typedefs, Doxygen |
 | `cpp` | `.c`, `.h`, `.cpp`, `.cc`, `.hpp` | tree-sitter (same as c) |
+| `rust` | `.rs` | tree-sitter — functions, structs, enums, traits, impl methods, doc comments |
 | `r` | `.R`, `.r` | Native Rscript with regex fallback — functions, roxygen, S4/R6 classes |
 | `markdown` | `.md`, `.qmd` | Regex — headings as sections, YAML front matter |
 

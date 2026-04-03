@@ -22,6 +22,7 @@ It works by generating natural language summaries of every function, file, and p
 | TypeScript / Vue | tree-sitter |
 | Python | tree-sitter |
 | C / C++ | tree-sitter |
+| Rust | tree-sitter |
 | R | Native via Rscript (regex fallback) |
 | Lua | tree-sitter |
 | Markdown / Quarto | Regex |

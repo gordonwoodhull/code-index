@@ -98,6 +98,12 @@ func runParse(cmd *cobra.Command, args []string) error {
 				return fmt.Errorf("parsing Lua source %s: %w", source.Path, err)
 			}
 
+		case "rust":
+			parser := indexer.NewRustParser(srcPath, source.Exclude)
+			if err := parser.Parse(result); err != nil {
+				return fmt.Errorf("parsing Rust source %s: %w", source.Path, err)
+			}
+
 		case "markdown":
 			parser := indexer.NewMarkdownParser(srcPath, source.Exclude)
 			if err := parser.Parse(result); err != nil {
@@ -152,6 +158,8 @@ func langName(lang string) string {
 		return "R"
 	case "lua":
 		return "Lua"
+	case "rust":
+		return "Rust"
 	case "markdown":
 		return "Markdown"
 	default:

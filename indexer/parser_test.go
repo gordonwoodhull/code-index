@@ -4,6 +4,7 @@ package indexer
 import (
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +29,16 @@ func findType(types []TypeInfo, name string) *TypeInfo {
 	for i := range types {
 		if types[i].Name == name {
 			return &types[i]
+		}
+	}
+	return nil
+}
+
+// findFuncWithReceiver returns the FunctionInfo with the given name and receiver, or nil.
+func findFuncWithReceiver(funcs []FunctionInfo, name, receiver string) *FunctionInfo {
+	for i := range funcs {
+		if funcs[i].Name == name && funcs[i].Receiver == receiver {
+			return &funcs[i]
 		}
 	}
 	return nil
@@ -368,5 +379,300 @@ func TestRParser(t *testing.T) {
 	wm := findFunc(fileInfo.Functions, "weighted_mean")
 	if wm != nil && wm.Doc == "" {
 		t.Error("weighted_mean should have a doc comment from roxygen")
+	}
+}
+
+// --- Rust Parser ---
+
+func TestRustParser(t *testing.T) {
+	srcRoot := filepath.Join(testdataDir(), "rust")
+	parser := NewRustParser(srcRoot, nil)
+	result := NewParseResult()
+	if err := parser.Parse(result); err != nil {
+		t.Fatalf("Parse() error: %v", err)
+	}
+
+	if len(result.Files) == 0 {
+		t.Fatal("expected at least one file parsed")
+	}
+
+	var fileInfo *FileInfo
+	for _, f := range result.Files {
+		if filepath.Base(f.Path) == "connection_pool.rs" {
+			fileInfo = f
+			break
+		}
+	}
+	if fileInfo == nil {
+		t.Fatal("connection_pool.rs not found in parsed files")
+	}
+
+	// FileInfo.Doc should contain the //! module doc comment.
+	if fileInfo.Doc == "" {
+		t.Error("FileInfo.Doc should be populated from //! inner doc comments")
+	}
+	if !strings.Contains(fileInfo.Doc, "connection pool") {
+		t.Errorf("FileInfo.Doc = %q, expected to contain 'connection pool'", fileInfo.Doc)
+	}
+
+	// --- Functions ---
+
+	// Free public function.
+	process := findFunc(fileInfo.Functions, "process")
+	if process == nil {
+		t.Error("function process not found")
+	} else {
+		if !process.Exported {
+			t.Error("process should be exported")
+		}
+		if process.Receiver != "" {
+			t.Errorf("process.Receiver = %q, want empty", process.Receiver)
+		}
+		if process.Line == 0 {
+			t.Error("process.Line = 0, want non-zero")
+		}
+		if process.Signature == "" {
+			t.Error("process.Signature is empty")
+		}
+		// Signature should contain the generic parameter.
+		if !strings.Contains(process.Signature, "<T:") && !strings.Contains(process.Signature, "<T :") {
+			t.Errorf("process.Signature = %q, expected generic parameter", process.Signature)
+		}
+	}
+
+	// Free private function.
+	helper := findFunc(fileInfo.Functions, "helper_internal")
+	if helper == nil {
+		t.Error("function helper_internal not found")
+	} else {
+		if helper.Exported {
+			t.Error("helper_internal should not be exported")
+		}
+	}
+
+	// Multi-line /// doc comment on process should capture all lines.
+	if process != nil {
+		if !strings.Contains(process.Doc, "Process") && !strings.Contains(process.Doc, "collection") {
+			t.Errorf("process.Doc = %q, expected multi-line doc content", process.Doc)
+		}
+		// Should have content from multiple lines.
+		if !strings.Contains(process.Doc, "Transforms") && !strings.Contains(process.Doc, "string representation") {
+			t.Errorf("process.Doc = %q, expected content from second/third doc lines", process.Doc)
+		}
+	}
+
+	// --- Impl block methods ---
+
+	// Pool<T>.new
+	poolNew := findFuncWithReceiver(fileInfo.Functions, "new", "Pool")
+	if poolNew == nil {
+		t.Error("method Pool.new not found")
+	} else {
+		if !poolNew.Exported {
+			t.Error("Pool.new should be exported")
+		}
+		if poolNew.Receiver != "Pool" {
+			t.Errorf("Pool.new.Receiver = %q, want %q", poolNew.Receiver, "Pool")
+		}
+	}
+
+	// Pool<T>.acquire (has where clause).
+	poolAcquire := findFuncWithReceiver(fileInfo.Functions, "acquire", "Pool")
+	if poolAcquire == nil {
+		t.Error("method Pool.acquire not found")
+	} else if poolAcquire.Signature == "" {
+		t.Error("Pool.acquire.Signature is empty")
+	}
+
+	// Pool<T>.release (pub method).
+	poolRelease := findFuncWithReceiver(fileInfo.Functions, "release", "Pool")
+	if poolRelease == nil {
+		t.Error("method Pool.release not found")
+	} else if !poolRelease.Exported {
+		t.Error("Pool.release should be exported")
+	}
+
+	// Pool<T>.evict_idle (private method).
+	evict := findFuncWithReceiver(fileInfo.Functions, "evict_idle", "Pool")
+	if evict == nil {
+		t.Error("method Pool.evict_idle not found")
+	} else if evict.Exported {
+		t.Error("Pool.evict_idle should not be exported")
+	}
+
+	// Trait impl: TcpStream.connect.
+	tcpConnect := findFuncWithReceiver(fileInfo.Functions, "connect", "TcpStream")
+	if tcpConnect == nil {
+		t.Error("method TcpStream.connect not found")
+	} else if tcpConnect.Receiver != "TcpStream" {
+		t.Errorf("TcpStream.connect.Receiver = %q, want %q", tcpConnect.Receiver, "TcpStream")
+	}
+
+	// PoolError.fmt (impl Display for PoolError).
+	poolFmt := findFuncWithReceiver(fileInfo.Functions, "fmt", "PoolError")
+	if poolFmt == nil {
+		t.Error("method PoolError.fmt not found")
+	}
+
+	// Block doc comment (/** ... */) on helper_internal.
+	if helper != nil && helper.Doc == "" {
+		t.Error("helper_internal should have a doc comment from /** block */")
+	}
+	if helper != nil && !strings.Contains(helper.Doc, "internal helper") {
+		t.Errorf("helper_internal.Doc = %q, expected to contain 'internal helper'", helper.Doc)
+	}
+
+	// Scoped impl type: crate::network::Endpoint.address.
+	address := findFuncWithReceiver(fileInfo.Functions, "address", "Endpoint")
+	if address == nil {
+		t.Error("method Endpoint.address not found (from impl crate::network::Endpoint)")
+	}
+
+	// --- Trait methods ---
+
+	// Trait method declarations (function_signature_item).
+	traitConnect := findFuncWithReceiver(fileInfo.Functions, "connect", "Connection")
+	if traitConnect == nil {
+		t.Error("trait method Connection.connect not found")
+	} else {
+		if traitConnect.Signature == "" {
+			t.Error("Connection.connect.Signature is empty")
+		}
+		// Trait method signatures should NOT end with semicolons.
+		if strings.HasSuffix(traitConnect.Signature, ";") {
+			t.Error("Connection.connect.Signature should not end with semicolon")
+		}
+		if traitConnect.Doc == "" {
+			t.Error("Connection.connect should have a doc comment")
+		}
+	}
+
+	// Default trait method implementation.
+	traitPing := findFuncWithReceiver(fileInfo.Functions, "ping", "Connection")
+	if traitPing == nil {
+		t.Error("default trait method Connection.ping not found")
+	}
+
+	// --- Types ---
+
+	// Struct with fields.
+	poolConfig := findType(fileInfo.Types, "PoolConfig")
+	if poolConfig == nil {
+		t.Error("type PoolConfig not found")
+	} else {
+		if poolConfig.Kind != "struct" {
+			t.Errorf("PoolConfig.Kind = %q, want %q", poolConfig.Kind, "struct")
+		}
+		if !poolConfig.Exported {
+			t.Error("PoolConfig should be exported")
+		}
+		if len(poolConfig.Fields) == 0 {
+			t.Error("PoolConfig should have fields")
+		} else {
+			// Check for max_size field.
+			found := false
+			for _, f := range poolConfig.Fields {
+				if f.Name == "max_size" {
+					found = true
+					if f.Type != "usize" {
+						t.Errorf("max_size.Type = %q, want %q", f.Type, "usize")
+					}
+				}
+			}
+			if !found {
+				t.Error("field max_size not found in PoolConfig")
+			}
+		}
+		if poolConfig.Doc == "" {
+			t.Error("PoolConfig should have a doc comment")
+		}
+	}
+
+	// Private struct (no pub).
+	poolStats := findType(fileInfo.Types, "PoolStats")
+	if poolStats == nil {
+		t.Error("type PoolStats not found")
+	} else if poolStats.Exported {
+		t.Error("PoolStats should not be exported")
+	}
+
+	// Enum.
+	poolError := findType(fileInfo.Types, "PoolError")
+	if poolError == nil {
+		t.Error("type PoolError not found")
+	} else {
+		if poolError.Kind != "enum" {
+			t.Errorf("PoolError.Kind = %q, want %q", poolError.Kind, "enum")
+		}
+		if !poolError.Exported {
+			t.Error("PoolError should be exported")
+		}
+	}
+
+	// Trait.
+	connTrait := findType(fileInfo.Types, "Connection")
+	if connTrait == nil {
+		t.Error("type Connection not found")
+	} else {
+		if connTrait.Kind != "interface" {
+			t.Errorf("Connection.Kind = %q, want %q", connTrait.Kind, "interface")
+		}
+		if !connTrait.Exported {
+			t.Error("Connection should be exported")
+		}
+	}
+
+	// Type alias.
+	poolResult := findType(fileInfo.Types, "PoolResult")
+	if poolResult == nil {
+		t.Error("type PoolResult not found")
+	} else {
+		if poolResult.Kind != "type" {
+			t.Errorf("PoolResult.Kind = %q, want %q", poolResult.Kind, "type")
+		}
+	}
+
+	// Tuple and unit structs should be extracted.
+	pointType := findType(fileInfo.Types, "Point")
+	if pointType == nil {
+		t.Error("type Point not found (tuple struct)")
+	} else {
+		if pointType.Kind != "struct" {
+			t.Errorf("Point.Kind = %q, want %q", pointType.Kind, "struct")
+		}
+		// Tuple structs should have no fields (no names to extract).
+		if len(pointType.Fields) != 0 {
+			t.Errorf("Point should have no fields (tuple struct), got %d", len(pointType.Fields))
+		}
+	}
+
+	unitType := findType(fileInfo.Types, "Unit")
+	if unitType == nil {
+		t.Error("type Unit not found (unit struct)")
+	}
+
+	// Struct inside inline module.
+	endpoint := findType(fileInfo.Types, "Endpoint")
+	if endpoint == nil {
+		t.Error("type Endpoint not found (from mod network)")
+	}
+
+	// --- Test module exclusion ---
+
+	// Functions from #[cfg(test)] mod tests should NOT be present.
+	testHelper := findFunc(fileInfo.Functions, "test_helper")
+	if testHelper != nil {
+		t.Error("test_helper should not be present (inside #[cfg(test)] mod tests)")
+	}
+
+	testPoolCreation := findFunc(fileInfo.Functions, "test_pool_creation")
+	if testPoolCreation != nil {
+		t.Error("test_pool_creation should not be present (inside #[cfg(test)] mod tests)")
+	}
+
+	// Functions from stacked-attribute test module should also be excluded.
+	anotherTestHelper := findFunc(fileInfo.Functions, "another_test_helper")
+	if anotherTestHelper != nil {
+		t.Error("another_test_helper should not be present (inside #[cfg(test)] #[allow(dead_code)] mod)")
 	}
 }

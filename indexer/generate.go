@@ -144,7 +144,7 @@ func (g *Generator) Generate(parsed *ParseResult, diff *DiffResult, cache *Cache
 		funcWork = funcWork[:g.maxFiles]
 		totalFuncs = g.maxFiles
 	}
-	fmt.Fprintf(os.Stderr, "\nPhase 1/3: Function docs — %d functions, %d workers\n", totalFuncs, numWorkers)
+	fmt.Fprintf(os.Stderr, "\nPhase 1/3: Function docs (%s) — %d functions, %d workers\n", g.config.FunctionModel(), totalFuncs, numWorkers)
 
 	if !g.dryRun {
 		var wg sync.WaitGroup
@@ -219,7 +219,7 @@ func (g *Generator) Generate(parsed *ParseResult, diff *DiffResult, cache *Cache
 		fmt.Fprintf(os.Stderr, "  Skipped (dry-run): %d functions\n", stats.FunctionsGenerated)
 	}
 
-	// Phase 2: Generate file docs (Sonnet) — parallel.
+	// Phase 2: Generate file docs — parallel.
 	type fileWorkItem struct {
 		filePath string
 		fileInfo *FileInfo
@@ -234,7 +234,7 @@ func (g *Generator) Generate(parsed *ParseResult, diff *DiffResult, cache *Cache
 	}
 
 	totalFiles := len(fileWork)
-	fmt.Fprintf(os.Stderr, "\nPhase 2/3: File docs (Sonnet) — %d files, %d workers\n", totalFiles, numWorkers)
+	fmt.Fprintf(os.Stderr, "\nPhase 2/3: File docs (%s) — %d files, %d workers\n", g.config.SummaryModel(), totalFiles, numWorkers)
 
 	if !g.dryRun {
 		var wg sync.WaitGroup
@@ -315,7 +315,7 @@ func (g *Generator) Generate(parsed *ParseResult, diff *DiffResult, cache *Cache
 		fmt.Fprintf(os.Stderr, "  Skipped (dry-run): %d files\n", stats.FilesGenerated)
 	}
 
-	// Phase 3: Generate package docs (Sonnet) — parallel.
+	// Phase 3: Generate package docs — parallel.
 	type pkgWorkItem struct {
 		importPath string
 		pkgInfo    *PackageInfo
@@ -330,7 +330,7 @@ func (g *Generator) Generate(parsed *ParseResult, diff *DiffResult, cache *Cache
 	}
 
 	totalPkgs := len(pkgWork)
-	fmt.Fprintf(os.Stderr, "\nPhase 3/3: Package docs (Sonnet) — %d packages, %d workers\n", totalPkgs, numWorkers)
+	fmt.Fprintf(os.Stderr, "\nPhase 3/3: Package docs (%s) — %d packages, %d workers\n", g.config.SummaryModel(), totalPkgs, numWorkers)
 
 	if !g.dryRun {
 		var wg sync.WaitGroup
